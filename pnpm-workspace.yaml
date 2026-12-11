@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm blocks dependency install scripts by default. Allow only the ones we need:
+# esbuild (used by tsx and tsup) downloads its platform binary in its install script.
+allowBuilds:
+  esbuild: true
