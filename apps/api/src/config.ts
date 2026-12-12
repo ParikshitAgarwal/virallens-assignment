@@ -20,6 +20,15 @@ const envSchema = z
     S3_SECRET_ACCESS_KEY: z.string().optional(),
     S3_BUCKET: z.string().optional(),
     S3_FORCE_PATH_STYLE: bool.default(false),
+
+    /** Any OpenAI-compatible chat API. Default: Groq's free tier. Ollama works too (local). */
+    LLM_BASE_URL: z.url().default("https://api.groq.com/openai/v1"),
+    LLM_MODEL: z.string().min(1).default("openai/gpt-oss-120b"),
+    /** Optional: without it, answers fall back to showing the matching passages. */
+    LLM_API_KEY: z
+      .string()
+      .optional()
+      .transform((v) => v || undefined),
   })
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER !== "s3") return;

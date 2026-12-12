@@ -88,6 +88,55 @@ export interface DocumentDetail extends DocumentSummary {
   versions: DocumentVersionSummary[];
 }
 
+// ---------- Conversations ----------
+
+export const QUESTION_MAX_LENGTH = 2000;
+
+export const askSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, "Ask a question")
+    .max(QUESTION_MAX_LENGTH, `Questions are limited to ${QUESTION_MAX_LENGTH} characters`),
+  /** Only search these documents (still only the user's own). Omitted: all of them. */
+  documentIds: z.array(z.uuid()).max(100).optional(),
+});
+export type AskInput = z.infer<typeof askSchema>;
+
+export interface MessageCitation {
+  /** The number used in the answer text, e.g. 1 for "[1]". */
+  position: number;
+  documentId: string;
+  versionId: string;
+  documentTitle: string;
+  versionNumber: number;
+  pageStart: number;
+  pageEnd: number;
+  quote: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  /** True when a cited document was deleted: the answer text has been removed. */
+  redacted: boolean;
+  citations: MessageCitation[];
+  createdAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  /** Oldest first. */
+  messages: ChatMessage[];
+}
+
 // ---------- API errors ----------
 
 export interface ApiError {

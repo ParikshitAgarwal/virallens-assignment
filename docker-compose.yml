@@ -1,0 +1,24 @@
+# Local development: Postgres with pgvector. The API and web services are added in step 8.
+# Credentials match DATABASE_URL in .env.example and are for local use only.
+services:
+  postgres:
+    # Pinned to Postgres 17: Postgres 18 images expect a different volume path.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: docs_chat
+    ports:
+      # Reachable from this machine only, not from the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d docs_chat"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

@@ -12,7 +12,7 @@ import {
   type DocumentVersionSummary,
 } from "@app/shared";
 import { db } from "../db/client";
-import { documents, documentVersions } from "../db/schema";
+import { documents, documentVersions, messageCitations, messages } from "../db/schema";
 import { HttpError } from "../errors";
 import { currentUserId } from "../auth/middleware";
 import { storage, StorageNotFoundError, versionStorageKey } from "../storage";
@@ -32,6 +32,8 @@ const uploadBody = z.object({
   /** Present when uploading a new version of an existing document. */
   documentId: z.uuid().optional(),
 });
+
+const REDACTED_TEXT = "This answer was removed because a document it quoted was deleted.";
 
 const notFound = (what: string) => new HttpError(404, "not_found", `${what} not found`);
 
@@ -236,6 +238,22 @@ documentsRouter.delete("/:id", async (req, res) => {
   if (!id.success) throw notFound("Document");
 
   const keys = await db.transaction(async (tx) => {
+    // Lock first: an answer being saved right now holds a share lock on this row, so we wait
+    // for it and then see (and redact) it below. Answers saved after this see it deleted.
+    const [locked] = await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.id, id.data), eq(documents.userId, userId)))
+      .for("update");
+    if (!locked) throw notFound("Document");
+
+    // Answers that cited this document, found before the delete cascades their citations away.
+    const cited = await tx
+      .selectDistinct({ messageId: messageCitations.messageId })
+      .from(messageCitations)
+      .innerJoin(documents, eq(documents.id, messageCitations.documentId))
+      .where(and(eq(documents.id, id.data), eq(documents.userId, userId)));
+
     const versions = await tx
       .select({ storageKey: documentVersions.storageKey })
       .from(documentVersions)
@@ -250,7 +268,17 @@ documentsRouter.delete("/:id", async (req, res) => {
       .returning({ id: documents.id });
     if (deleted.length === 0) throw notFound("Document");
 
-    // Step 6: redact answers that cited this document.
+    // Delete means gone: an answer quoting this document is document content too. Its text is
+    // replaced and its remaining citations (to other documents) removed; the question stays.
+    const messageIds = cited.map((c) => c.messageId);
+    if (messageIds.length > 0) {
+      await tx
+        .update(messages)
+        .set({ content: REDACTED_TEXT, redactedAt: new Date() })
+        .where(inArray(messages.id, messageIds));
+      await tx.delete(messageCitations).where(inArray(messageCitations.messageId, messageIds));
+    }
+
     const keys = versions.map((v) => v.storageKey);
     // Files go after the rows: a job queued in this transaction, retried until they are gone.
     await enqueuePurgeFiles(tx, { keys });

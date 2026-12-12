@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { errorHandler, notFoundHandler } from "./errors";
 import { loadUser, originCheck, requireAuth } from "./auth/middleware";
 import { authRouter } from "./routes/auth";
+import { conversationsRouter } from "./routes/conversations";
 import { documentsRouter } from "./routes/documents";
 
 export function createApp() {
@@ -24,6 +25,7 @@ export function createApp() {
 
   app.use("/auth", authRouter);
   app.use("/documents", requireAuth, documentsRouter);
+  app.use("/conversations", requireAuth, conversationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

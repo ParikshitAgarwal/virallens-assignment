@@ -186,3 +186,41 @@ export const messages = pgTable(
   },
   (t) => [index("messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)],
 );
+
+/**
+ * One citation in an assistant answer. It stores its own page range and exact quote, because the
+ * chunk it came from is deleted when a newer version replaces it; the answer stays readable as
+ * history. Ownership is reached through message → conversation.
+ *
+ * Deleting the document deletes its citations (the quote is document content), and the delete
+ * route redacts the answers that cited it in the same transaction.
+ */
+export const messageCitations = pgTable(
+  "message_citations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    /** The number shown in the answer, e.g. 1 for "[1]". */
+    position: integer("position").notNull(),
+    documentId: uuid("document_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    /** 1-based, inclusive. */
+    pageStart: integer("page_start").notNull(),
+    pageEnd: integer("page_end").notNull(),
+    /** Exact text from the source, checked by the server before the answer was saved. */
+    quote: text("quote").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("message_citations_message_id_position_uq").on(t.messageId, t.position),
+    index("message_citations_document_id_idx").on(t.documentId),
+    // The version must belong to the document; deleting the document removes the citation.
+    foreignKey({
+      name: "message_citations_version_fk",
+      columns: [t.documentId, t.versionId],
+      foreignColumns: [documentVersions.documentId, documentVersions.id],
+    }).onDelete("cascade"),
+  ],
+);
