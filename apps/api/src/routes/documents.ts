@@ -17,6 +17,7 @@ import { HttpError } from "../errors";
 import { currentUserId } from "../auth/middleware";
 import { storage, StorageNotFoundError, versionStorageKey } from "../storage";
 import { isPdf, sanitizeFilename, titleFromFilename } from "../files";
+import { enqueueIngest, enqueuePurgeFiles } from "../jobs/queue";
 
 // Every query here reaches `documents` and filters by the signed-in user's id.
 // Someone else's document is reported as 404 (not 403), so ids can't be probed.
@@ -180,7 +181,8 @@ documentsRouter.post("/", upload.single("file"), async (req, res) => {
         sha256,
         storageKey,
       });
-      // Step 5: enqueue the processing job here, in this same transaction.
+      // Same transaction: the version and its processing job exist together or not at all.
+      await enqueueIngest(tx, { versionId });
     });
   } catch (err) {
     // No rows were committed, so the saved file would be an orphan: remove it.
@@ -240,7 +242,7 @@ documentsRouter.delete("/:id", async (req, res) => {
       .innerJoin(documents, eq(documents.id, documentVersions.documentId))
       .where(and(eq(documents.id, id.data), eq(documents.userId, userId)));
 
-    // Cascades to every version (and, from step 5, their chunks) in this transaction,
+    // Cascades to every version and their chunks in this transaction,
     // so the document stops being searchable the moment this commits.
     const deleted = await tx
       .delete(documents)
@@ -249,12 +251,10 @@ documentsRouter.delete("/:id", async (req, res) => {
     if (deleted.length === 0) throw notFound("Document");
 
     // Step 6: redact answers that cited this document.
-    return versions.map((v) => v.storageKey);
-  });
-
-  // Files go after the rows. Step 5 turns this into a retried job; for now a failure is logged.
-  await storage.delete(keys).catch((err) => {
-    console.error(`Failed to delete ${keys.length} file(s) for document ${id.data}`, err);
+    const keys = versions.map((v) => v.storageKey);
+    // Files go after the rows: a job queued in this transaction, retried until they are gone.
+    await enqueuePurgeFiles(tx, { keys });
+    return keys;
   });
 
   res.json({ deleted: { documentId: id.data, versions: keys.length } });

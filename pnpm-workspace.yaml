@@ -4,5 +4,9 @@ packages:
 
 # pnpm blocks dependency install scripts by default. Allow only the ones we need:
 # esbuild (used by tsx and tsup) downloads its platform binary in its install script.
+# onnxruntime-node (runs the local embedding model) downloads its native runtime the same way.
+# protobufjs' script is only a version check, so it stays off.
 allowBuilds:
   esbuild: true
+  onnxruntime-node: true
+  protobufjs: false

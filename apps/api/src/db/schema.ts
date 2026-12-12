@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   customType,
@@ -10,6 +11,7 @@ import {
   timestamp,
   unique,
   uuid,
+  vector,
   type AnyPgColumn,
   type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
@@ -96,6 +98,55 @@ export const documentVersions = pgTable(
   (t) => [
     unique("document_versions_document_version_uq").on(t.documentId, t.versionNumber),
     unique("document_versions_document_id_id_uq").on(t.documentId, t.id),
+  ],
+);
+
+// ---------- Chunks ----------
+
+/** nomic-embed-text-v1.5 returns 768 numbers per text. Changing the model means a new migration. */
+export const EMBEDDING_DIMENSIONS = 768;
+
+// Postgres full-text search vector, for the keyword half of hybrid search.
+const tsvector = customType<{ data: string }>({
+  dataType: () => "tsvector",
+});
+
+export const chunkKind = pgEnum("chunk_kind", ["text", "table"]);
+
+/**
+ * A searchable piece of one document version. No user_id: ownership is reached through
+ * version → document. Retrieval joins on documents.current_version_id, so only current
+ * versions are ever searched; a replaced version's chunks are deleted anyway.
+ */
+export const chunks = pgTable(
+  "chunks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => documentVersions.id, { onDelete: "cascade" }),
+    /** Order within the version, from 0. */
+    chunkIndex: integer("chunk_index").notNull(),
+    kind: chunkKind("kind").notNull(),
+    /** The nearest heading above the chunk, if any. */
+    heading: text("heading"),
+    /** The text shown as the citation (tables as markdown). */
+    content: text("content").notNull(),
+    /** 1-based, inclusive. */
+    pageStart: integer("page_start").notNull(),
+    pageEnd: integer("page_end").notNull(),
+    tokenCount: integer("token_count").notNull(),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    /** Filled in by Postgres from heading + content; never written by the app. */
+    contentTsv: tsvector("content_tsv")
+      .notNull()
+      .generatedAlwaysAs(sql`to_tsvector('english'::regconfig, coalesce(heading, '') || ' ' || content)`),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("chunks_version_id_chunk_index_uq").on(t.versionId, t.chunkIndex),
+    index("chunks_embedding_hnsw_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    index("chunks_content_tsv_gin_idx").using("gin", t.contentTsv),
   ],
 );
 

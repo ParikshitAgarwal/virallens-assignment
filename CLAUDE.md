@@ -52,6 +52,10 @@ questions answered with retrieval-augmented generation (RAG), with a source for 
 - Ownership lives only on `documents.user_id` and `conversations.user_id`. Every other table
   reaches its owner through them; every query must reach one of these roots and filter by the
   session user's id.
+- Exception: background jobs. Workers have no session user. Jobs are created only by our routes,
+  after their ownership check and in the same transaction as the rows, and carry server-generated
+  ids; workers may query by those ids without a user filter. Never create a job from an id taken
+  from the request without checking ownership first.
 - `documents` is the logical document; `document_versions` is each upload. Answers only come
   from `documents.current_version_id`. Replaced versions keep their row and file (history)
   but their chunks are deleted.
@@ -60,6 +64,9 @@ questions answered with retrieval-augmented generation (RAG), with a source for 
   migrates on startup.
 - Extensions (`citext`, `vector`) are enabled in a hand-written custom migration, since
   Drizzle doesn't generate `CREATE EXTENSION`.
+- The pg-boss job queue (schema `pgboss`) is also created by a custom migration, generated with
+  pg-boss's `getConstructionPlans()`; pg-boss runs with `migrate: false`. Upgrading pg-boss to a
+  new schema version needs a new custom migration from `getMigrationPlans()`.
 
 ## Auth
 
