@@ -43,6 +43,51 @@ export interface PublicUser {
   createdAt: string;
 }
 
+// ---------- Documents ----------
+
+/** Upload limit, shared so the browser can reject big files before uploading them. */
+export const MAX_UPLOAD_MB = 50;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+
+/** PDF only for now. */
+export const ACCEPTED_UPLOAD = { extension: ".pdf", mimeType: "application/pdf" } as const;
+
+/**
+ * queued → processing → ready | failed.
+ * replaced: an older version superseded by a newer ready one; kept as history, never searched.
+ * Must match the document_status enum in apps/api/src/db/schema.ts.
+ */
+export const DOCUMENT_STATUSES = ["queued", "processing", "ready", "failed", "replaced"] as const;
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+
+export interface DocumentVersionSummary {
+  id: string;
+  versionNumber: number;
+  filename: string;
+  sizeBytes: number;
+  status: DocumentStatus;
+  error: string | null;
+  pageCount: number | null;
+  createdAt: string;
+  processedAt: string | null;
+}
+
+export interface DocumentSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  /** The version answers come from. Null until a first version finishes processing. */
+  currentVersion: DocumentVersionSummary | null;
+  /** The newest upload, which may still be processing. */
+  latestVersion: DocumentVersionSummary;
+}
+
+export interface DocumentDetail extends DocumentSummary {
+  /** Every version, newest first. */
+  versions: DocumentVersionSummary[];
+}
+
 // ---------- API errors ----------
 
 export interface ApiError {

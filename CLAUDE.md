@@ -72,6 +72,20 @@ questions answered with retrieval-augmented generation (RAG), with a source for 
 - CSRF: SameSite=Lax plus `originCheck` on state-changing requests against `APP_ORIGIN`.
 - No sessions table: logout clears the cookie, but a copied token stays valid until it expires.
 
+## Storage and uploads
+
+- `FileStorage` interface (`apps/api/src/storage`) with two drivers picked by `STORAGE_DRIVER`:
+  `local` (disk, used locally and in Docker) and `s3` (Cloudflare R2 when deployed). Code only
+  ever talks to the interface.
+- Keys are `users/{userId}/documents/{docId}/{versionId}`: generated ids only, never filenames.
+- PDF only, max 50 MB (`MAX_UPLOAD_MB` in packages/shared). A file is a PDF only if it has the
+  `.pdf` extension AND `%PDF-` in its first 1024 bytes; the browser's Content-Type is ignored.
+- Upload order: save the file, then commit the rows in one transaction; delete the file if the
+  transaction fails. Delete order: rows first (unsearchable immediately), then files.
+- Files reach the browser only streamed through the API after an ownership check; never expose
+  storage URLs. Someone else's document is a 404.
+- GET routes never change data (the CSRF origin check skips safe methods).
+
 ## Commands
 
 - pnpm typecheck · pnpm format · pnpm format:check

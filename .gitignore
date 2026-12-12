@@ -11,6 +11,9 @@ next-env.d.ts
 # Test output
 coverage/
 
+# Uploaded user files (local storage driver): never commit
+data/
+
 # Secrets: only .env.example is committed
 .env
 .env.*

@@ -2,8 +2,9 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { errorHandler, notFoundHandler } from "./errors";
-import { loadUser, originCheck } from "./auth/middleware";
+import { loadUser, originCheck, requireAuth } from "./auth/middleware";
 import { authRouter } from "./routes/auth";
+import { documentsRouter } from "./routes/documents";
 
 export function createApp() {
   const app = express();
@@ -22,6 +23,7 @@ export function createApp() {
   });
 
   app.use("/auth", authRouter);
+  app.use("/documents", requireAuth, documentsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
