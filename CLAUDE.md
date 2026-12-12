@@ -61,6 +61,17 @@ questions answered with retrieval-augmented generation (RAG), with a source for 
 - Extensions (`citext`, `vector`) are enabled in a hand-written custom migration, since
   Drizzle doesn't generate `CREATE EXTENSION`.
 
+## Auth
+
+- JWT (`jose`, HS256, 7-day expiry) in an httpOnly, SameSite=Lax cookie named `token`; never in
+  localStorage or response bodies. The token carries only the user id (`sub`).
+- `req.user` (set by `loadUser` from the cookie) is the only source of the user id. Use
+  `currentUserId(req)` behind `requireAuth`.
+- Passwords: `bcryptjs`, cost 12; limits are 8 characters to 72 bytes (bcrypt ignores bytes past 72).
+- Login errors are always "Invalid email or password", with equal timing for unknown emails.
+- CSRF: SameSite=Lax plus `originCheck` on state-changing requests against `APP_ORIGIN`.
+- No sessions table: logout clears the cookie, but a copied token stays valid until it expires.
+
 ## Commands
 
 - pnpm typecheck · pnpm format · pnpm format:check
